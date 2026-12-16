@@ -5,6 +5,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { PasswordInput } from "@/components/password-input";
+import { SocialLogin } from "@/components/social-login";
 import { Button } from "@/components/ui/button";
 import { Field, Input } from "@/components/ui/input";
 import { ErrorMessage } from "@/components/ui/layout";
@@ -89,6 +90,7 @@ export default function SignUpPage() {
       <Button type="submit" loading={loading}>
         Crear cuenta
       </Button>
+      <SocialLogin />
       <p className="pt-2 text-center text-muted">
         ¿Ya tienes cuenta?{" "}
         <Link href="/login" className="font-bold text-accent underline-offset-4 hover:underline">
