@@ -1,6 +1,6 @@
 "use client";
 
-import { Camera, ImagePlus, Trash2 } from "lucide-react";
+import { Camera, ImagePlus, Sparkles, Trash2 } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { ItemPhoto } from "@/components/item-photo";
@@ -17,15 +17,20 @@ import {
   WARMTH_HINTS,
   WARMTH_LABELS,
 } from "@/lib/catalog";
+import type { ItemSuggestion } from "@/lib/ai/tagging";
 import { createItem, deleteItem, deletePhoto, updateItem, uploadPhoto } from "@/lib/data";
 import { prepareImage, removeImageBackground } from "@/lib/image";
 import { CATEGORIES, OCCASIONS, type Category, type Item, type Occasion, type Warmth } from "@/lib/types";
 import { cn } from "@/lib/utils";
 
 const REMOVE_BG_KEY = "outfit-planner:remove-bg";
+const AI_TAG_KEY = "outfit-planner:ai-tag";
 const noopSubscribe = () => () => {};
 
-export function ItemForm({ item, photoUrl }: { item?: Item; photoUrl?: string }) {
+type TaggedField = "name" | "category" | "color" | "warmth" | "occasions" | "waterproof";
+type AiStatus = { state: "idle" | "working" | "done" | "error"; message?: string };
+
+export function ItemForm({ item, photoUrl, aiEnabled = false }: { item?: Item; photoUrl?: string; aiEnabled?: boolean }) {
   const router = useRouter();
   const fileRef = useRef<HTMLInputElement>(null);
 
@@ -35,6 +40,9 @@ export function ItemForm({ item, photoUrl }: { item?: Item; photoUrl?: string })
   const [warmth, setWarmth] = useState<Warmth>(item?.warmth ?? 3);
   const [occasions, setOccasions] = useState<Occasion[]>(item?.occasions ?? ["casual"]);
   const [waterproof, setWaterproof] = useState(item?.waterproof ?? false);
+  // Fields the user picked by hand; AI suggestions never overwrite them.
+  const touched = useRef(new Set<TaggedField>());
+  const touch = (field: TaggedField) => touched.current.add(field);
 
   const storedRemoveBg = useSyncExternalStore(
     noopSubscribe,
@@ -43,6 +51,17 @@ export function ItemForm({ item, photoUrl }: { item?: Item; photoUrl?: string })
   );
   const [removeBgChoice, setRemoveBgChoice] = useState<boolean | null>(null);
   const removeBg = removeBgChoice ?? storedRemoveBg;
+
+  const canTag = aiEnabled && !item;
+  const storedAiTag = useSyncExternalStore(
+    noopSubscribe,
+    () => localStorage.getItem(AI_TAG_KEY) !== "0",
+    () => true,
+  );
+  const [aiTagChoice, setAiTagChoice] = useState<boolean | null>(null);
+  const aiTag = canTag && (aiTagChoice ?? storedAiTag);
+  const [aiStatus, setAiStatus] = useState<AiStatus>({ state: "idle" });
+  const aiRequest = useRef(0);
   const [sourceFile, setSourceFile] = useState<File | null>(null);
   const [photo, setPhoto] = useState<Blob | null>(null);
   const [preview, setPreview] = useState<string | null>(null);
@@ -68,6 +87,41 @@ export function ItemForm({ item, photoUrl }: { item?: Item; photoUrl?: string })
     setPreview(previewRef.current);
   }
 
+  function applySuggestion(s: ItemSuggestion) {
+    const free = (field: TaggedField) => !touched.current.has(field);
+    if (s.category && free("category")) setCategory(s.category);
+    if (s.color && free("color")) setColor(s.color);
+    if (s.warmth && free("warmth")) setWarmth(s.warmth);
+    if (s.occasions && free("occasions")) setOccasions(s.occasions);
+    if (s.waterproof !== undefined && free("waterproof")) setWaterproof(s.waterproof);
+    if (s.name && free("name")) setName(s.name);
+  }
+
+  async function suggestFromPhoto(source: Blob) {
+    const request = ++aiRequest.current;
+    setAiStatus({ state: "working" });
+    try {
+      const body = new FormData();
+      body.append("image", await prepareImage(source, 512), "prenda.webp");
+      const res = await fetch("/api/prendas/analizar", { method: "POST", body });
+      const json = (await res.json().catch(() => ({}))) as { suggestion?: ItemSuggestion; error?: string };
+      if (request !== aiRequest.current) return;
+      if (!res.ok) throw new Error(json.error);
+      if (!json.suggestion?.category) {
+        setAiStatus({ state: "error", message: "No reconocimos una prenda en la foto. Llena los datos a mano." });
+        return;
+      }
+      applySuggestion(json.suggestion);
+      setAiStatus({ state: "done" });
+    } catch (e) {
+      if (request !== aiRequest.current) return;
+      setAiStatus({
+        state: "error",
+        message: (e instanceof Error && e.message) || "No pudimos analizar la foto. Llena los datos a mano.",
+      });
+    }
+  }
+
   async function processPhoto(file: File, withRemoval: boolean) {
     setPhotoNote(null);
     setProcessing(0);
@@ -82,6 +136,7 @@ export function ItemForm({ item, photoUrl }: { item?: Item; photoUrl?: string })
         }
       }
       showPhoto(await prepareImage(source));
+      if (aiTag) void suggestFromPhoto(source);
     } catch (e) {
       console.error(e);
       setError("No se pudo leer la foto. Prueba con otra imagen.");
@@ -104,7 +159,17 @@ export function ItemForm({ item, photoUrl }: { item?: Item; photoUrl?: string })
     if (sourceFile) void processPhoto(sourceFile, value);
   }
 
+  function toggleAiTag(value: boolean) {
+    setAiTagChoice(value);
+    localStorage.setItem(AI_TAG_KEY, value ? "1" : "0");
+    if (!value) {
+      aiRequest.current++;
+      setAiStatus({ state: "idle" });
+    }
+  }
+
   function toggleOccasion(value: Occasion) {
+    touch("occasions");
     setOccasions((prev) => (prev.includes(value) ? prev.filter((o) => o !== value) : [...prev, value]));
   }
 
@@ -227,14 +292,45 @@ export function ItemForm({ item, photoUrl }: { item?: Item; photoUrl?: string })
           label="Quitar el fondo automáticamente"
           hint="Se hace en tu teléfono; la foto no se envía a nadie más."
         />
+        {canTag ? (
+          <Switch
+            checked={aiTag}
+            onChange={toggleAiTag}
+            label="Rellenar los datos con AI"
+            hint="Envía una copia pequeña de la foto a Azure OpenAI para reconocer la prenda."
+          />
+        ) : null}
         {photoNote ? <p className="text-sm text-muted">{photoNote}</p> : null}
+        {aiTag && aiStatus.state !== "idle" ? (
+          <p
+            role="status"
+            className={cn(
+              "flex items-center gap-2 rounded-2xl px-4 py-3 text-sm",
+              aiStatus.state === "error" ? "bg-soft text-muted" : "bg-accent-soft",
+            )}
+          >
+            {aiStatus.state === "working" ? (
+              <span className="size-4 animate-spin rounded-full border-2 border-line border-t-accent" aria-hidden />
+            ) : (
+              <Sparkles className="size-4 shrink-0 text-accent" aria-hidden />
+            )}
+            {aiStatus.state === "working"
+              ? "Reconociendo la prenda…"
+              : aiStatus.state === "done"
+                ? "Rellenamos los datos con AI. Revísalos antes de guardar."
+                : aiStatus.message}
+          </p>
+        ) : null}
       </section>
 
       <FieldSet legend="¿Qué es?">
         <ChoiceGroup
           name="category"
           value={category}
-          onChange={setCategory}
+          onChange={(v) => {
+            touch("category");
+            setCategory(v);
+          }}
           options={CATEGORIES.map((c) => ({ value: c, label: CATEGORY_LABELS[c], hint: CATEGORY_HINTS[c] }))}
         />
       </FieldSet>
@@ -249,7 +345,10 @@ export function ItemForm({ item, photoUrl }: { item?: Item; photoUrl?: string })
                 type="button"
                 role="radio"
                 aria-checked={selected}
-                onClick={() => setColor(c.id)}
+                onClick={() => {
+                  touch("color");
+                  setColor(c.id);
+                }}
                 className={cn(
                   "flex flex-col items-center gap-1.5 rounded-2xl border-2 px-1 py-2.5 text-xs font-bold leading-tight",
                   selected ? "border-accent bg-accent-soft" : "border-transparent hover:bg-soft",
@@ -276,7 +375,10 @@ export function ItemForm({ item, photoUrl }: { item?: Item; photoUrl?: string })
               role="radio"
               aria-checked={warmth === level}
               aria-label={WARMTH_LABELS[level]}
-              onClick={() => setWarmth(level)}
+              onClick={() => {
+                touch("warmth");
+                setWarmth(level);
+              }}
               className={cn(
                 "flex h-14 flex-col items-center justify-center rounded-2xl border-2 text-lg font-bold",
                 warmth === level ? "border-accent bg-accent text-white" : "border-line bg-surface hover:border-ink/30",
@@ -303,14 +405,20 @@ export function ItemForm({ item, photoUrl }: { item?: Item; photoUrl?: string })
       {showWaterproof ? (
         <Switch
           checked={waterproof}
-          onChange={setWaterproof}
+          onChange={(v) => {
+            touch("waterproof");
+            setWaterproof(v);
+          }}
           label="Sirve para la lluvia"
           hint="Impermeable o resistente al agua"
         />
       ) : null}
 
       <Field label="Nombre (opcional)" htmlFor="name" hint="Por ejemplo: Blusa blanca de lino">
-        <Input id="name" value={name} onChange={(e) => setName(e.target.value)} maxLength={80} autoComplete="off" />
+        <Input id="name" value={name} onChange={(e) => {
+            touch("name");
+            setName(e.target.value);
+          }} maxLength={80} autoComplete="off" />
       </Field>
 
       <ErrorMessage>{error}</ErrorMessage>

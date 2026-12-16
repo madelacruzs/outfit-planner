@@ -7,8 +7,10 @@ realmente tienes. Minimalista, con letra grande y botones amplios. Se instala en
 
 - **Hoy**: el clima de tu ciudad y un outfit propuesto con tus prendas. Si no te convence, pulsa «Otra opción». Con
   «Me lo pongo» queda guardado y no se repetirá en los próximos días.
-- **Armario**: haz una foto a cada prenda; el fondo se quita automáticamente **en el propio teléfono** (la foto no se
-  envía a ningún servicio externo). Indica tipo, color, cuánto abriga, ocasiones y si sirve para la lluvia.
+- **Armario**: haz una foto a cada prenda; el fondo se quita automáticamente **en el propio teléfono**. Si la AI está
+  configurada, rellena sola el tipo, color, abrigo, ocasiones y nombre (puedes revisarlos y cambiarlos); para eso se
+  envía una copia pequeña de la foto a Azure OpenAI, y se puede desactivar con el interruptor «Rellenar los datos con
+  AI».
 - **Viajes**: elige ciudad y fechas, y obtén un outfit por día y la lista de la maleta. Si el viaje es en más de
   16 días, se usa el clima del año pasado como referencia (marcado como «aproximado»).
 - Varias personas pueden usarla, cada una con su propia cuenta y armario (correo + contraseña, o Google / Microsoft).
@@ -20,7 +22,7 @@ colores y evita repetir lo que te pusiste hace poco. Ver `src/lib/outfit-engine.
 ## Tecnología
 
 Next.js 16 (App Router) · Tailwind CSS 4 · Supabase (Auth, Postgres, Storage) · Open-Meteo (clima, gratis y sin API
-key) · `@imgly/background-removal` (quitar fondo en el navegador) · Vercel.
+key) · `@imgly/background-removal` (quitar fondo en el navegador) · Azure OpenAI (opcional) · Vercel.
 
 ## Puesta en marcha
 
@@ -51,6 +53,21 @@ Supabase (**Authentication → Sign In / Providers**). En ambos casos la *callba
   *Redirect URI* de tipo *Web*. Crea un *client secret* (**Certificates & secrets**) y pega el *Application (client)
   ID* y el *valor* del secreto en el proveedor **Azure** de Supabase.
 
+### AI para reconocer prendas (opcional)
+
+Con un recurso de [Azure OpenAI](https://portal.azure.com) y un *deployment* de un modelo con visión (p. ej.
+`gpt-4o` o `gpt-4o-mini`), añade a `.env.local` (y a Vercel):
+
+```bash
+AZURE_OPENAI_ENDPOINT=https://TU-RECURSO.openai.azure.com
+AZURE_OPENAI_KEY=...            # solo en el servidor, nunca con prefijo NEXT_PUBLIC_
+AZURE_DEPLOYMENT=gpt-4o
+AZURE_API_VERSION=2024-10-21
+```
+
+Sin estas variables la app funciona igual y los datos se rellenan a mano. Cada foto se analiza con `detail: low`
+(una fracción de centavo) y hay un límite de 60 análisis por hora y persona.
+
 ### 2. En local
 
 ```bash
@@ -64,7 +81,8 @@ Si faltan las variables de entorno, la app muestra la página `/configuracion` c
 ### 3. Publicar en Vercel
 
 1. Importa el repositorio en [vercel.com/new](https://vercel.com/new).
-2. Añade las variables `NEXT_PUBLIC_SUPABASE_URL` y `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY`.
+2. Añade las variables `NEXT_PUBLIC_SUPABASE_URL` y `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY` (y las de Azure si usas
+   la AI).
 3. Despliega y añade el dominio de Vercel en *Site URL* / *Redirect URLs* de Supabase (paso 1.3).
 
 ### Instalar en el móvil
@@ -84,11 +102,11 @@ Si faltan las variables de entorno, la app muestra la página `/configuracion` c
 | ------------------- | -------------------------------- |
 | `npm run dev`       | Servidor de desarrollo           |
 | `npm run build`     | Compilación de producción        |
-| `npm test`          | Tests del motor de outfits       |
+| `npm test`          | Tests del motor de outfits y AI  |
 | `npm run lint`      | ESLint                           |
 | `npm run typecheck` | Comprobación de tipos TypeScript |
 
 ## Ideas para más adelante
 
-- Etiquetado automático de prendas y sugerencias con IA (p. ej. Gemini), con la clave solo en el servidor.
+- Estilista con AI: chat «¿qué me pongo?» y explicación de cada outfit.
 - Historial de outfits y favoritos.
