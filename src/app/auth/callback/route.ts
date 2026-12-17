@@ -12,5 +12,7 @@ export async function GET(request: NextRequest) {
     const { error } = await supabase.auth.exchangeCodeForSession(code);
     if (!error) return NextResponse.redirect(new URL(next, origin));
   }
-  return NextResponse.redirect(new URL("/login?error=link", origin));
+  // Google/Microsoft send `error` back when the user cancels or the provider rejects the sign-in.
+  const reason = searchParams.has("error") ? "oauth" : "link";
+  return NextResponse.redirect(new URL(`/login?error=${reason}`, origin));
 }

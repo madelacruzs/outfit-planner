@@ -1,4 +1,4 @@
-﻿"use client";
+"use client";
 
 import { LocateFixed, MapPin, Search, X } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
@@ -69,7 +69,7 @@ export function CityPicker({
 
   function locateMe() {
     if (!("geolocation" in navigator)) {
-      setError("Tu dispositivo no permite obtener la ubicaciÃ³n.");
+      setError("Tu dispositivo no permite obtener la ubicación.");
       return;
     }
     setLocating(true);
@@ -78,7 +78,7 @@ export function CityPicker({
       (pos) => {
         setLocating(false);
         onSelect({
-          name: "Mi ubicaciÃ³n",
+          name: "Mi ubicación",
           country: null,
           latitude: Math.round(pos.coords.latitude * 1000) / 1000,
           longitude: Math.round(pos.coords.longitude * 1000) / 1000,
@@ -86,7 +86,7 @@ export function CityPicker({
       },
       () => {
         setLocating(false);
-        setError("No pudimos obtener tu ubicaciÃ³n. Busca tu ciudad por nombre.");
+        setError("No pudimos obtener tu ubicación. Busca tu ciudad por nombre.");
       },
       { enableHighAccuracy: false, timeout: 10_000, maximumAge: 600_000 },
     );
@@ -109,7 +109,7 @@ export function CityPicker({
             type="search"
             value={query}
             onChange={(e) => setQuery(e.target.value)}
-            placeholder="Escribe una ciudadâ€¦"
+            placeholder="Escribe una ciudad…"
             aria-label="Buscar ciudad"
             className="pl-12"
             autoComplete="off"
@@ -119,15 +119,15 @@ export function CityPicker({
         {allowCurrentLocation ? (
           <Button variant="secondary" className="mt-3" onClick={locateMe} loading={locating}>
             {!locating && <LocateFixed />}
-            Usar mi ubicaciÃ³n actual
+            Usar mi ubicación actual
           </Button>
         ) : null}
 
         <div className="mt-4 space-y-2" aria-live="polite">
           <ErrorMessage>{error}</ErrorMessage>
-          {searching && results.length === 0 ? <p className="px-1 text-muted">Buscandoâ€¦</p> : null}
+          {searching && results.length === 0 ? <p className="px-1 text-muted">Buscando…</p> : null}
           {!searching && query.trim().length >= 2 && results.length === 0 && !error ? (
-            <p className="px-1 text-muted">No encontramos esa ciudad. Revisa cÃ³mo estÃ¡ escrita.</p>
+            <p className="px-1 text-muted">No encontramos esa ciudad. Revisa cómo está escrita.</p>
           ) : null}
           <ul className="space-y-2">
             {results.map((place) => (

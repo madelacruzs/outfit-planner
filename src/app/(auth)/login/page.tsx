@@ -10,5 +10,6 @@ export default async function LoginPage({
   searchParams: Promise<Record<string, string | string[] | undefined>>;
 }) {
   const params = await searchParams;
-  return <LoginForm next={safeNext(params.next)} linkError={params.error === "link"} />;
+  const error = Array.isArray(params.error) ? params.error[0] : params.error;
+  return <LoginForm next={safeNext(params.next)} callbackError={error} />;
 }
